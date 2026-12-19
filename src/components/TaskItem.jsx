@@ -1,12 +1,20 @@
 import { useEffect, useRef, useState } from "react";
+import {
+  formatTaskDueDate,
+  getTaskDueStatus,
+  toDateKey,
+} from "../utils/dateUtils";
 
-export function TaskItem({ task, onToggle, onEdit, onDelete }) {
+export function TaskItem({ task, now, onToggle, onEdit, onDelete }) {
   const [isEditing, setIsEditing] = useState(false);
   const [draftText, setDraftText] = useState(task.text);
+  const [draftDueDate, setDraftDueDate] = useState(task.dueDate || "");
+  const [draftDueTime, setDraftDueTime] = useState(task.dueTime || "");
   const [editError, setEditError] = useState("");
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
 
   const editInputRef = useRef(null);
+  const editDateRef = useRef(null);
   const editButtonRef = useRef(null);
 
   useEffect(() => {
@@ -18,6 +26,8 @@ export function TaskItem({ task, onToggle, onEdit, onDelete }) {
   function startEditing() {
     setIsConfirmingDelete(false);
     setDraftText(task.text);
+    setDraftDueDate(task.dueDate || "");
+    setDraftDueTime(task.dueTime || "");
     setEditError("");
     setIsEditing(true);
   }
@@ -25,6 +35,8 @@ export function TaskItem({ task, onToggle, onEdit, onDelete }) {
   function cancelEditing() {
     setIsEditing(false);
     setDraftText(task.text);
+    setDraftDueDate(task.dueDate || "");
+    setDraftDueTime(task.dueTime || "");
     setEditError("");
     requestAnimationFrame(() => {
       editButtonRef.current?.focus();
@@ -41,7 +53,21 @@ export function TaskItem({ task, onToggle, onEdit, onDelete }) {
       return;
     }
 
-    onEdit(task.id, trimmed);
+    if (draftDueTime && !draftDueDate) {
+      setEditError("Please select a due date when setting a due time.");
+      editDateRef.current?.focus();
+      return;
+    }
+
+    const todayKey = toDateKey(now);
+    const dateChanged = draftDueDate !== (task.dueDate || "");
+    if (draftDueDate && dateChanged && draftDueDate < todayKey) {
+      setEditError("Due date cannot be in the past.");
+      editDateRef.current?.focus();
+      return;
+    }
+
+    onEdit(task.id, trimmed, draftDueDate, draftDueTime);
     setIsEditing(false);
     setEditError("");
   }
@@ -50,6 +76,22 @@ export function TaskItem({ task, onToggle, onEdit, onDelete }) {
     const nextValue = event.target.value;
     setDraftText(nextValue);
     if (editError && nextValue.trim()) {
+      setEditError("");
+    }
+  }
+
+  function handleDraftDateChange(event) {
+    const nextDate = event.target.value;
+    setDraftDueDate(nextDate);
+    if (editError && nextDate) {
+      setEditError("");
+    }
+  }
+
+  function handleDraftTimeChange(event) {
+    const nextTime = event.target.value;
+    setDraftDueTime(nextTime);
+    if (editError && !nextTime) {
       setEditError("");
     }
   }
@@ -69,10 +111,28 @@ export function TaskItem({ task, onToggle, onEdit, onDelete }) {
   }
 
   const editInputId = `edit-task-${task.id}`;
+  const editDateId = `edit-date-${task.id}`;
+  const editTimeId = `edit-time-${task.id}`;
   const editErrorId = `edit-error-${task.id}`;
 
+  const todayKey = toDateKey(now);
+  const dueStatus = getTaskDueStatus(task, now);
+  const isOverdue = dueStatus === "overdue";
+  const formattedDue = formatTaskDueDate(task.dueDate || "", task.dueTime || "");
+  const hasTextError = Boolean(editError) && !draftText.trim();
+  const hasDateError =
+    Boolean(editError) &&
+    ((Boolean(draftDueTime) && !draftDueDate) ||
+      (Boolean(draftDueDate) &&
+        draftDueDate !== (task.dueDate || "") &&
+        draftDueDate < todayKey));
+
   return (
-    <li className={`task-item${task.completed ? " is-completed" : ""}`}>
+    <li
+      className={`task-item${task.completed ? " is-completed" : ""}${
+        dueStatus === "overdue" ? " is-overdue" : ""
+      }`}
+    >
       {isEditing ? (
         <form className="task-edit-form" onSubmit={handleEditSubmit} noValidate>
           <label htmlFor={editInputId} className="sr-only">
@@ -87,7 +147,7 @@ export function TaskItem({ task, onToggle, onEdit, onDelete }) {
               value={draftText}
               onChange={handleEditChange}
               onKeyDown={handleEditKeyDown}
-              aria-invalid={Boolean(editError)}
+              aria-invalid={hasTextError}
               aria-describedby={editError ? editErrorId : undefined}
             />
             <div className="task-edit-buttons">
@@ -99,6 +159,40 @@ export function TaskItem({ task, onToggle, onEdit, onDelete }) {
               </button>
             </div>
           </div>
+
+          <div className="task-form-schedule">
+            <div className="schedule-field">
+              <label htmlFor={editDateId} className="field-label">
+                Due date
+              </label>
+              <input
+                ref={editDateRef}
+                id={editDateId}
+                type="date"
+                className="text-input schedule-input"
+                min={todayKey}
+                value={draftDueDate}
+                onChange={handleDraftDateChange}
+                onKeyDown={handleEditKeyDown}
+                aria-invalid={hasDateError}
+                aria-describedby={hasDateError ? editErrorId : undefined}
+              />
+            </div>
+            <div className="schedule-field">
+              <label htmlFor={editTimeId} className="field-label">
+                Due time
+              </label>
+              <input
+                id={editTimeId}
+                type="time"
+                className="text-input schedule-input"
+                value={draftDueTime}
+                onChange={handleDraftTimeChange}
+                onKeyDown={handleEditKeyDown}
+              />
+            </div>
+          </div>
+
           {editError && (
             <p id={editErrorId} className="form-error" role="alert">
               {editError}
@@ -133,17 +227,44 @@ export function TaskItem({ task, onToggle, onEdit, onDelete }) {
         </div>
       ) : (
         <div className="task-row">
-          <label className="task-label">
+          <label className={`task-label${isOverdue ? " is-disabled" : ""}`}>
             <input
               type="checkbox"
               className="task-checkbox"
               checked={task.completed}
+              disabled={isOverdue}
               onChange={() => onToggle(task.id)}
-              aria-label={`Mark "${task.text}" as ${
-                task.completed ? "incomplete" : "complete"
-              }`}
+              title={
+                isOverdue
+                  ? "Overdue tasks cannot be marked complete"
+                  : undefined
+              }
+              aria-label={
+                isOverdue
+                  ? `"${task.text}" is overdue and cannot be marked complete`
+                  : `Mark "${task.text}" as ${
+                      task.completed ? "incomplete" : "complete"
+                    }`
+              }
             />
-            <span className="task-text">{task.text}</span>
+            <span className="task-content">
+              <span className="task-text">{task.text}</span>
+              {(formattedDue || dueStatus) && (
+                <span className="task-meta">
+                  {formattedDue && (
+                    <span className="task-due">Due: {formattedDue}</span>
+                  )}
+                  {dueStatus === "overdue" && (
+                    <span className="status-badge status-overdue">Overdue</span>
+                  )}
+                  {dueStatus === "due-today" && (
+                    <span className="status-badge status-due-today">
+                      Due today
+                    </span>
+                  )}
+                </span>
+              )}
+            </span>
           </label>
 
           <div className="task-actions">
@@ -199,4 +320,3 @@ export function TaskItem({ task, onToggle, onEdit, onDelete }) {
     </li>
   );
 }
-

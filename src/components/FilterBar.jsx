@@ -2,11 +2,14 @@ const FILTERS = [
   { value: "all", label: "All" },
   { value: "active", label: "Active" },
   { value: "completed", label: "Completed" },
+  { value: "overdue", label: "Overdue" },
 ];
 
 export function FilterBar({
   filter,
   onFilterChange,
+  sortBy,
+  onSortChange,
   activeCount,
   completedCount,
   onClearCompleted,
@@ -29,18 +32,34 @@ export function FilterBar({
         ))}
       </div>
 
-      <div className="filter-meta">
-        <p className="task-count">{countLabel}</p>
-        <button
-          type="button"
-          className="btn clear-btn"
-          onClick={onClearCompleted}
-          disabled={completedCount === 0}
-        >
-          Clear completed
-        </button>
+      <div className="filter-controls">
+        <div className="sort-control">
+          <label htmlFor="sort-tasks" className="field-label">
+            Sort
+          </label>
+          <select
+            id="sort-tasks"
+            className="select-input"
+            value={sortBy}
+            onChange={(event) => onSortChange(event.target.value)}
+          >
+            <option value="created">Creation order</option>
+            <option value="due">Due date (soonest first)</option>
+          </select>
+        </div>
+
+        <div className="filter-meta">
+          <p className="task-count">{countLabel}</p>
+          <button
+            type="button"
+            className="btn clear-btn"
+            onClick={onClearCompleted}
+            disabled={completedCount === 0}
+          >
+            Clear completed
+          </button>
+        </div>
       </div>
     </div>
   );
 }
-
